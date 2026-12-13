@@ -118,7 +118,7 @@ struct SidebarView: View {
                 ContentUnavailableView(
                     hasLoaded ? "Keine Ereignisse gefunden" : "Kein Ordner geladen",
                     systemImage: hasLoaded ? "questionmark.folder.fill" : "car.fill",
-                    description: hasLoaded ? nil : Text("Öffne einen TeslaCam-Ordner, um Ereignisse zu sehen.")
+                    description: hasLoaded ? nil : Text("Öffne einen Dashcam-Ordner, um Ereignisse zu sehen.")
                 )
             } else {
                 List(selection: $selectedEvent) {
@@ -235,7 +235,7 @@ struct PlaceholderView: View {
 
     var body: some View {
         ContentUnavailableView(
-            hasEvents ? "Ereignis aus der Liste wählen" : "TeslaCam-Ordner öffnen",
+            hasEvents ? "Ereignis aus der Liste wählen" : "Dashcam-Ordner öffnen",
             systemImage: hasEvents ? "car.rear.fill" : "folder.badge.plus"
         )
     }

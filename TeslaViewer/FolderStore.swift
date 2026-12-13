@@ -25,7 +25,7 @@ final class FolderStore {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "TeslaCam-Ordner oder SentryClips-Ordner auswählen"
+        panel.message = "Dashcam-Ordner oder SentryClips-Ordner auswählen"
         panel.prompt = "Öffnen"
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         setCurrent(url, storeBookmark: true)

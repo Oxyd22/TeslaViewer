@@ -8,7 +8,7 @@ import SwiftUI
 @main
 struct TeslaViewerApp: App {
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Dashcam Grid Viewer") {
             ContentView()
         }
         .windowStyle(.titleBar)
