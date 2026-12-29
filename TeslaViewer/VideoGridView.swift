@@ -35,9 +35,13 @@ extension FocusedValues {
 
 struct VideoGridView: View {
     let event: SentryEvent
-    @State private var manager = VideoPlayerManager()
-    @State private var zoomedCamera: Camera?
+    @State private var manager: PlaybackModel
     @Namespace private var cameraNamespace
+
+    init(event: SentryEvent) {
+        self.event = event
+        _manager = State(initialValue: PlaybackModel(event: event))
+    }
 
     var body: some View {
         content
@@ -46,9 +50,7 @@ struct VideoGridView: View {
                 if !event.clips.isEmpty { controlBar }
             }
             .background(Color.black)
-            .task(id: event.id) {
-                await manager.load(event)
-            }
+            .task { await manager.load() }
             .onDisappear { manager.tearDown() }
             .focusedSceneValue(\.playbackActions, playbackActions)
     }
@@ -61,7 +63,7 @@ struct VideoGridView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("Für dieses Ereignis wurden keine Kameraaufnahmen gefunden.")
             )
-        } else if let zoomed = zoomedCamera {
+        } else if let zoomed = manager.zoomedCamera {
             CameraCell(player: manager.players[zoomed], label: zoomed.label)
                 .matchedGeometryEffect(id: zoomed, in: cameraNamespace)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,11 +91,11 @@ struct VideoGridView: View {
     }
 
     private func focus(on camera: Camera) {
-        withAnimation(.easeInOut(duration: 0.25)) { zoomedCamera = camera }
+        withAnimation(.easeInOut(duration: 0.25)) { manager.zoomedCamera = camera }
     }
 
     private func exitFocus() {
-        withAnimation(.easeInOut(duration: 0.25)) { zoomedCamera = nil }
+        withAnimation(.easeInOut(duration: 0.25)) { manager.zoomedCamera = nil }
     }
 
     private var playbackActions: PlaybackActions {
@@ -101,8 +103,8 @@ struct VideoGridView: View {
             togglePlayback: { manager.togglePlayback() },
             stepBackward: { manager.step(by: -1) },
             stepForward: { manager.step(by: 1) },
-            jumpToTrigger: manager.triggerOffset != nil ? { manager.jumpToTrigger() } : nil,
-            exitFocus: zoomedCamera != nil ? { exitFocus() } : nil,
+            jumpToTrigger: manager.timeline.triggerOffset != nil ? { manager.jumpToTrigger() } : nil,
+            exitFocus: manager.zoomedCamera != nil ? { exitFocus() } : nil,
             revealInFinder: { NSWorkspace.shared.activateFileViewerSelecting([event.folderURL]) }
         )
     }
@@ -154,17 +156,15 @@ struct VideoGridView: View {
 
                 EventTimelineView(
                     duration: manager.duration,
-                    clipBoundaries: manager.clipBoundaries,
-                    triggerOffset: manager.triggerOffset,
+                    clipBoundaries: manager.timeline.clipBoundaries,
+                    triggerOffset: manager.timeline.triggerOffset,
                     severityColor: event.reason.severityColor,
                     currentTime: manager.currentTime,
                     onScrub: { time in
-                        manager.isSeeking = true
-                        manager.seek(to: time, precise: false)
+                        manager.scrub(to: time)
                     },
                     onCommit: { time in
-                        manager.seek(to: time, precise: true)
-                        manager.isSeeking = false
+                        manager.seek(to: time)
                     }
                 )
 
@@ -172,7 +172,7 @@ struct VideoGridView: View {
                     .font(.caption.monospacedDigit())
                     .frame(width: 42)
 
-                if manager.triggerOffset != nil {
+                if manager.timeline.triggerOffset != nil {
                     Button {
                         manager.jumpToTrigger()
                     } label: {

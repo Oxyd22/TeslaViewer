@@ -1,94 +1,79 @@
-//
-//  EventComposition.swift
-//  TeslaViewer
-//
-//  Baut pro Kamera eine durchgehende AVMutableComposition über alle Clips
-//  eines Ereignisses, damit das gesamte Ereignis eine einzige Zeitachse hat.
-//
-
 import AVFoundation
 
+/// Eine durchgehende Spur je Kamera über alle Clips eines Ereignisses.
 struct EventComposition {
+    let timeline: EventTimeline
     let items: [Camera: AVPlayerItem]
-    let duration: Double
-    /// Sekunden-Offsets der Clipgrenzen innerhalb der Ereignis-Zeitachse (ohne die letzte,
-    /// die mit `duration` zusammenfällt) — für die Teilstriche der Timeline.
-    let clipBoundaries: [Double]
-    /// Sekunden zwischen Ereignisbeginn und dem tatsächlichen Auslöse-Zeitpunkt.
-    let triggerOffset: Double?
+    /// Ende des letzten Bildes je Kamera. Fehlt eine Kamera am Schluss, liegt es vor `timeline.duration`.
+    let ends: [Camera: Double]
 
-    static let empty = EventComposition(items: [:], duration: 0, clipBoundaries: [], triggerOffset: nil)
-}
-
-enum EventCompositionBuilder {
-    /// Baut pro Kamera eine Komposition, die alle Clips des Ereignisses hintereinander enthält.
-    /// Fehlt eine Kamera in einem Clip, bleibt die entsprechende Zeitspanne in ihrer Spur
-    /// unbelegt (und erscheint beim Abspielen leer), während der Cursor trotzdem um die volle
-    /// Clipdauer weiterrückt — so bleiben alle Kameras zeitlich deckungsgleich.
-    static func make(for event: SentryEvent) async -> EventComposition {
-        let clips = event.clips
-        guard !clips.isEmpty else { return .empty }
-
-        let cameraNames = Set(clips.flatMap(\.cameraURLs.keys))
-
-        // Referenzdauer pro Clip (bevorzugt "front", sonst die erste vorhandene Kamera) —
-        // maßgeblich für alle Kameras, damit keine Kamera aus dem Takt gerät.
-        var clipDurations: [Double] = []
-        for clip in clips {
-            let referenceURL = clip.cameraURLs[.front] ?? clip.cameraURLs.values.first
-            var seconds = 0.0
-            if let referenceURL {
-                let asset = AVURLAsset(url: referenceURL)
-                if let cmDuration = try? await asset.load(.duration) {
-                    let value = CMTimeGetSeconds(cmDuration)
-                    if value.isFinite, value > 0 { seconds = value }
-                }
-            }
-            clipDurations.append(seconds)
+    /// Kameras ohne lesbares Video kommen nicht vor. Fehlt eine Kamera in einem früheren Clip, bleibt
+    /// ihre Spur dort leer, alle Kameras behalten dieselbe Zeitachse.
+    static func make(for event: SentryEvent) async throws(CancellationError) -> EventComposition {
+        var sources: [[Camera: Source]] = []
+        for clip in event.clips {
+            sources.append(await loadSources(of: clip))
+            if Task.isCancelled { throw CancellationError() }
         }
 
-        var boundaries: [Double] = []
-        var running: Double = 0
-        for seconds in clipDurations {
-            running += seconds
-            boundaries.append(running)
-        }
-        let totalDuration = running
+        let durations = sources.map { $0.values.map(\.duration).max() ?? 0 }
+        let timeline = EventTimeline(
+            clips: zip(event.clips, durations).map { ($0.timestamp, $1) }, trigger: event.triggerTimestamp
+        )
 
         var items: [Camera: AVPlayerItem] = [:]
-        for camera in cameraNames {
+        var ends: [Camera: Double] = [:]
+        for camera in Camera.allCases {
             let composition = AVMutableComposition()
-            let track = composition.addMutableTrack(
+            guard let track = composition.addMutableTrack(
                 withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
-            )
-
-            var cursor = CMTime.zero
-            for (index, clip) in clips.enumerated() {
-                let clipDuration = CMTime(seconds: clipDurations[index], preferredTimescale: 600)
-                if let url = clip.cameraURLs[camera] {
-                    let asset = AVURLAsset(url: url)
-                    let videoTrack = (try? await asset.load(.tracks))?.first { $0.mediaType == .video }
-                    if let videoTrack {
-                        try? track?.insertTimeRange(
-                            CMTimeRange(start: .zero, duration: clipDuration), of: videoTrack, at: cursor
-                        )
-                    }
-                }
-                cursor = cursor + clipDuration
+            ) else { continue }
+            for segment in timeline.segments {
+                // Die Spuren sind schon geladen; AVAssetTrack selbst darf nicht aus einem Task heraus.
+                guard let source = sources[segment.clipIndex][camera],
+                      let video = try? await source.asset.loadTracks(withMediaType: .video).first
+                else { continue }
+                // insertTimeRange begrenzt nicht auf die Quelle, deshalb deren eigene Dauer nehmen.
+                let range = CMTimeRange(start: .zero, duration: .seconds(source.duration))
+                guard (try? track.insertTimeRange(range, of: video, at: .seconds(segment.start))) != nil
+                else { continue }
+                ends[camera] = segment.start + source.duration
             }
-
-            items[camera] = AVPlayerItem(asset: composition)
+            if ends[camera] != nil { items[camera] = AVPlayerItem(asset: composition) }
         }
+        return EventComposition(timeline: timeline, items: items, ends: ends)
+    }
 
-        let triggerOffset = event.triggerTimestamp.map {
-            max(0, min($0.timeIntervalSince(clips[0].timestamp), totalDuration))
+    private nonisolated struct Source: Sendable {
+        let asset: AVURLAsset
+        let duration: Double
+    }
+
+    /// Lädt die höchstens sechs Dateien eines Clips gleichzeitig, mehr würde ein USB-Laufwerk ausbremsen.
+    private static func loadSources(of clip: SentryClip) async -> [Camera: Source] {
+        await withTaskGroup(of: (Camera, Source?).self) { group in
+            for (camera, url) in clip.cameraURLs {
+                group.addTask { (camera, await loadSource(url)) }
+            }
+            var sources: [Camera: Source] = [:]
+            for await (camera, source) in group { sources[camera] = source }
+            return sources
         }
+    }
 
-        return EventComposition(
-            items: items,
-            duration: totalDuration,
-            clipBoundaries: Array(boundaries.dropLast()),
-            triggerOffset: triggerOffset
-        )
+    @concurrent
+    private nonisolated static func loadSource(_ url: URL) async -> Source? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let range = try? await track.load(.timeRange)
+        else { return nil }
+        let duration = EventTimeline.snapped(range.end.seconds)
+        return duration > 0 ? Source(asset: asset, duration: duration) : nil
+    }
+}
+
+nonisolated extension CMTime {
+    static func seconds(_ seconds: Double) -> CMTime {
+        CMTime(seconds: seconds, preferredTimescale: EventTimeline.timescale)
     }
 }
