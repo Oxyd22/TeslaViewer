@@ -1,6 +1,6 @@
-#if DEBUG
 import Foundation
 
+// Nicht auf DEBUG beschränken: #Preview wird auch im Release-Build übersetzt.
 extension SentryEvent {
     static let preview = sample("2025-12-23_12-00-00", at: 1_766_487_600, city: "Berlin",
                                 street: "Unter den Linden", reason: .objectDetected, source: .sentry)
@@ -23,4 +23,3 @@ extension SentryEvent {
         )
     }
 }
-#endif

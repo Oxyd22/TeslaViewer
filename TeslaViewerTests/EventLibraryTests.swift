@@ -4,10 +4,7 @@ import Testing
 
 @MainActor
 struct EventLibraryTests {
-    private let suite = "EventLibraryTests-\(UUID().uuidString)"
-    private let defaults: UserDefaults
-
-    init() { defaults = UserDefaults(suiteName: suite)! }
+    private let defaults = UserDefaults(suiteName: "EventLibraryTests-\(UUID().uuidString)")!
 
     private func event(_ name: String, _ seconds: Double, _ source: ClipSource = .sentry) -> SentryEvent {
         SentryEvent(folderURL: URL(filePath: "/x/\(name)"), timestamp: Date(timeIntervalSince1970: seconds),
@@ -67,10 +64,9 @@ struct EventLibraryTests {
     }
 
     @Test func restoreDistinguishesNothingFromUnavailable() async {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let store = FolderStore(defaults: defaults)
         #expect(store.restore() == .none)
-        defaults.set(Data([1, 2, 3]), forKey: FolderStore.bookmarkKey)
+        defaults.register(defaults: [FolderStore.bookmarkKey: Data([1, 2, 3])])  // schreibt keine Datei
         #expect(store.restore() == .unavailable)
         let library = library { _ in .init() }
         await library.restore()
