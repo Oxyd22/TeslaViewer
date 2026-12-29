@@ -26,7 +26,7 @@ run() {  # Name, Testziel
   local name=${1:?} target=${2:?} code
   # xcodebuild überschreibt kein vorhandenes Ergebnis.
   rm -rf "build/logs/${name:?}.xcresult"
-  xcodebuild test-without-building $common -only-testing:$target \
+  xcodebuild test-without-building $common -collect-test-diagnostics never -only-testing:$target \
     -resultBundlePath "build/logs/$name.xcresult" > "build/logs/$name.log" 2>&1
   code=$?
   grep -E 'error:|✘|Test run with|Executed [1-9]' "build/logs/$name.log" | sort -u
