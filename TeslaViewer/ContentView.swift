@@ -159,7 +159,7 @@ struct SidebarView: View {
     private static func groupedByDay(_ events: [SentryEvent]) -> [DayGroup] {
         var groups: [DayGroup] = []
         for event in events {
-            let day = event.displayDay
+            let day = event.timestamp.formatted(.dateTime.day().month(.wide).year())
             if let last = groups.last, last.day == day {
                 groups[groups.count - 1] = DayGroup(day: day, events: last.events + [event])
             } else {
@@ -213,9 +213,9 @@ struct EventRowView: View {
                         .lineLimit(1)
                 }
 
-                Label(event.reasonInfo.display, systemImage: event.reasonInfo.systemIcon)
+                Label(event.reason.display, systemImage: event.reason.systemIcon)
                     .font(.caption2)
-                    .foregroundStyle(event.reasonInfo.severityColor)
+                    .foregroundStyle(event.reason.severityColor)
                     .lineLimit(1)
 
                 Text("\(event.clips.count) Clip\(event.clips.count == 1 ? "" : "s")")

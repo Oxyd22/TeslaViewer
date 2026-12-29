@@ -9,7 +9,7 @@
 import AVFoundation
 
 struct EventComposition {
-    let items: [String: AVPlayerItem]
+    let items: [Camera: AVPlayerItem]
     let duration: Double
     /// Sekunden-Offsets der Clipgrenzen innerhalb der Ereignis-Zeitachse (ohne die letzte,
     /// die mit `duration` zusammenfällt) — für die Teilstriche der Timeline.
@@ -35,7 +35,7 @@ enum EventCompositionBuilder {
         // maßgeblich für alle Kameras, damit keine Kamera aus dem Takt gerät.
         var clipDurations: [Double] = []
         for clip in clips {
-            let referenceURL = clip.cameraURLs["front"] ?? clip.cameraURLs.values.first
+            let referenceURL = clip.cameraURLs[.front] ?? clip.cameraURLs.values.first
             var seconds = 0.0
             if let referenceURL {
                 let asset = AVURLAsset(url: referenceURL)
@@ -55,7 +55,7 @@ enum EventCompositionBuilder {
         }
         let totalDuration = running
 
-        var items: [String: AVPlayerItem] = [:]
+        var items: [Camera: AVPlayerItem] = [:]
         for camera in cameraNames {
             let composition = AVMutableComposition()
             let track = composition.addMutableTrack(
@@ -80,7 +80,9 @@ enum EventCompositionBuilder {
             items[camera] = AVPlayerItem(asset: composition)
         }
 
-        let triggerOffset = event.triggerOffset.map { max(0, min($0, totalDuration)) }
+        let triggerOffset = event.triggerTimestamp.map {
+            max(0, min($0.timeIntervalSince(clips[0].timestamp), totalDuration))
+        }
 
         return EventComposition(
             items: items,

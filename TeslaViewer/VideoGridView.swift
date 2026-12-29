@@ -36,25 +36,8 @@ extension FocusedValues {
 struct VideoGridView: View {
     let event: SentryEvent
     @State private var manager = VideoPlayerManager()
-    @State private var zoomedCamera: String?
+    @State private var zoomedCamera: Camera?
     @Namespace private var cameraNamespace
-
-    // Kamera-Layout: 3 Spalten x 2 Zeilen
-    // [left_pillar  ] [  front  ] [right_pillar  ]  ← nach vorn gerichtet
-    // [left_repeater] [  back   ] [right_repeater]  ← nach hinten gerichtet
-    private static let layout: [[String]] = [
-        ["left_pillar",   "front", "right_pillar"],
-        ["left_repeater",  "back", "right_repeater"]
-    ]
-
-    private static let cameraLabels: [String: String] = [
-        "front":           "Front",
-        "back":            "Hinten",
-        "left_pillar":     "Links vorne",
-        "right_pillar":    "Rechts vorne",
-        "left_repeater":   "Links hinten",
-        "right_repeater":  "Rechts hinten"
-    ]
 
     var body: some View {
         content
@@ -79,7 +62,7 @@ struct VideoGridView: View {
                 description: Text("Für dieses Ereignis wurden keine Kameraaufnahmen gefunden.")
             )
         } else if let zoomed = zoomedCamera {
-            CameraCell(player: manager.players[zoomed], label: Self.cameraLabels[zoomed] ?? zoomed)
+            CameraCell(player: manager.players[zoomed], label: zoomed.label)
                 .matchedGeometryEffect(id: zoomed, in: cameraNamespace)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -88,10 +71,10 @@ struct VideoGridView: View {
                 .accessibilityHint("Tippen, um zur Rasteransicht zurückzukehren.")
         } else {
             Grid(horizontalSpacing: 2, verticalSpacing: 2) {
-                ForEach(Self.layout, id: \.self) { row in
+                ForEach(Camera.grid, id: \.self) { row in
                     GridRow {
                         ForEach(row, id: \.self) { camera in
-                            CameraCell(player: manager.players[camera], label: Self.cameraLabels[camera] ?? camera)
+                            CameraCell(player: manager.players[camera], label: camera.label)
                                 .matchedGeometryEffect(id: camera, in: cameraNamespace)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .contentShape(Rectangle())
@@ -105,7 +88,7 @@ struct VideoGridView: View {
         }
     }
 
-    private func focus(on camera: String) {
+    private func focus(on camera: Camera) {
         withAnimation(.easeInOut(duration: 0.25)) { zoomedCamera = camera }
     }
 
@@ -131,8 +114,7 @@ struct VideoGridView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.displayDate)
                     .font(.subheadline).fontWeight(.semibold)
-                let location = [event.street, event.city].compactMap { $0 }.joined(separator: ", ")
-                if !location.isEmpty {
+                if let location = event.displayLocation {
                     Text(location)
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -140,11 +122,11 @@ struct VideoGridView: View {
 
             Spacer()
 
-            Label(event.reasonInfo.display, systemImage: event.reasonInfo.systemIcon)
+            Label(event.reason.display, systemImage: event.reason.systemIcon)
                 .font(.caption)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(event.reasonInfo.severityColor.opacity(0.15))
-                .foregroundStyle(event.reasonInfo.severityColor)
+                .background(event.reason.severityColor.opacity(0.15))
+                .foregroundStyle(event.reason.severityColor)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }
         .padding(.horizontal, 14)
@@ -174,7 +156,7 @@ struct VideoGridView: View {
                     duration: manager.duration,
                     clipBoundaries: manager.clipBoundaries,
                     triggerOffset: manager.triggerOffset,
-                    severityColor: event.reasonInfo.severityColor,
+                    severityColor: event.reason.severityColor,
                     currentTime: manager.currentTime,
                     onScrub: { time in
                         manager.isSeeking = true

@@ -11,7 +11,7 @@ import CoreMedia
 @MainActor
 @Observable
 final class VideoPlayerManager {
-    private(set) var players: [String: AVPlayer] = [:]
+    private(set) var players: [Camera: AVPlayer] = [:]
     private(set) var duration: Double = 0
     private(set) var clipBoundaries: [Double] = []
     private(set) var triggerOffset: Double?
@@ -31,11 +31,11 @@ final class VideoPlayerManager {
         let composition = await EventCompositionBuilder.make(for: event)
         isLoading = false
 
-        var newPlayers: [String: AVPlayer] = [:]
+        var newPlayers: [Camera: AVPlayer] = [:]
         for (camera, item) in composition.items {
             let player = AVPlayer(playerItem: item)
             player.automaticallyWaitsToMinimizeStalling = false
-            player.isMuted = camera != "front"
+            player.isMuted = camera != .front
             newPlayers[camera] = player
         }
         players = newPlayers
@@ -43,7 +43,7 @@ final class VideoPlayerManager {
         clipBoundaries = composition.clipBoundaries
         triggerOffset = composition.triggerOffset
 
-        trackingPlayer = newPlayers["front"] ?? newPlayers.values.first
+        trackingPlayer = newPlayers[.front] ?? newPlayers.values.first
         guard let trackingPlayer else { return }
 
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
