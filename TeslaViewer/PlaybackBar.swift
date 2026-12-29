@@ -16,12 +16,14 @@ struct PlaybackBar: View {
                 .accessibilityIdentifier("playback.toggle")
 
                 Text(playback.currentTime.clockText)
+                    .font(.caption.monospacedDigit())
                     .frame(width: 42, alignment: .trailing)
                     .accessibilityIdentifier("playback.currentTime")
 
                 TimelineBar(playback: playback)
 
                 Text(playback.duration.clockText)
+                    .font(.caption.monospacedDigit())
                     .frame(width: 42)
                     .accessibilityIdentifier("playback.duration")
 
@@ -32,7 +34,6 @@ struct PlaybackBar: View {
                         .accessibilityIdentifier("playback.jumpToTrigger")
                 }
             }
-            .font(.caption.monospacedDigit())
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)

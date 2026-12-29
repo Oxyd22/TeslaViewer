@@ -8,7 +8,7 @@ import Testing
 @MainActor
 struct PlaybackModelTests {
     private let folder: TeslaCamFolder
-    private static let stamps = ["2025-12-23_12-00-00", "2025-12-23_12-01-00", "2025-12-23_12-02-00"]
+    private static let stamps = (0..<11).map { "2025-12-23_12-\(String(format: "%02d", $0))-00" }
 
     init() throws { folder = try TeslaCamFolder() }
 
@@ -58,7 +58,7 @@ struct PlaybackModelTests {
         model.togglePlayback()
         #expect(!model.isPlaying)
         async let loading: Void = model.load()
-        try await wait("lädt") { model.phase == .loading }
+        while model.phase == .idle { await Task.yield() }
         model.togglePlayback()
         #expect(!model.isPlaying)
         await loading
@@ -108,6 +108,17 @@ struct PlaybackModelTests {
         #expect(starts == [0, 2])
     }
 
+    /// Ein Rundungsfehler von einem Tick ließ Clips überlappen, am Ende stand dann ein Bild aus einem früheren Clip.
+    @Test func manyClipsJoinWithoutOverlap() async throws {
+        let model = try await model(Array(repeating: [.front: 1.1], count: 11))
+        await model.load()
+        let asset = try #require(model.players[.front]?.currentItem?.asset as? AVComposition)
+        let segments = try #require(asset.tracks.first).segments.map(\.timeMapping.target)
+        #expect(segments.count == 11)
+        #expect(segments.map(\.duration.value) == Array(repeating: 660, count: 11))
+        #expect(zip(segments, segments.dropFirst()).allSatisfy { $0.end == $1.start })
+    }
+
     @Test func onlyUnreadableFilesFail() async throws {
         let model = try await model([[.front: 0, .back: 0]])
         await model.load()
@@ -144,6 +155,20 @@ struct PlaybackModelTests {
         #expect(model.isPlaying)
     }
 
+    @Test func holdingTheScrubberAtTheEndKeepsPlaying() async throws {
+        let model = try await model([[.front: 3]])
+        await model.load()
+        model.togglePlayback()
+        try await wait("läuft") { model.currentTime > 0.2 }
+        model.scrub(to: 2.6)
+        try await Task.sleep(for: .seconds(1))
+        #expect(model.currentTime == 2.6)
+        #expect(model.isPlaying)
+        model.seek(to: 1)
+        try await wait("läuft weiter") { model.currentTime > 1.3 }
+        #expect(model.isPlaying)
+    }
+
     @Test func seekingToTheEndWhilePlayingStops() async throws {
         let model = try await model([[.front: 2]])
         await model.load()
@@ -156,7 +181,7 @@ struct PlaybackModelTests {
     @Test func abandonedLoadPublishesNothing() async throws {
         let model = try await model([[.front: 1, .back: 1], [.front: 1]])
         let task = Task { await model.load() }
-        try await wait("lädt") { model.phase == .loading }
+        while model.phase == .idle { await Task.yield() }
         model.tearDown()
         await task.value
         #expect(model.phase == .idle)

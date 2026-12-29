@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Testing
 @testable import TeslaViewer
@@ -6,12 +7,12 @@ struct EventTimelineTests {
     private static let start = Date(timeIntervalSince1970: 0)
 
     private func timeline(_ clips: [(Double, Double)], trigger: Double? = nil) -> EventTimeline {
-        EventTimeline(clips: clips.map { (Self.start + $0.0, $0.1) }, trigger: trigger.map { Self.start + $0 })
+        EventTimeline(clips: clips.map { (Self.start + $0.0, $0.1.isNaN ? .invalid : .seconds($0.1)) }, trigger: trigger.map { Self.start + $0 })
     }
 
     @Test func joinsClipsWithoutGaps() {
         let timeline = timeline([(0, 3), (60, 4), (120, 5)])
-        #expect(timeline.segments.map(\.start) == [0, 3, 7])
+        #expect(timeline.segments.map(\.start.seconds) == [0, 3, 7])
         #expect(timeline.duration == 12)
         #expect(timeline.clipBoundaries == [3, 7])
     }
@@ -30,11 +31,13 @@ struct EventTimelineTests {
         #expect(timeline([(0, 3), (60, 3)], trigger: trigger).triggerOffset == offset)
     }
 
-    @Test func durationsAlignToTheTimescale() {
-        let timeline = timeline(Array(repeating: (0, 59.9994), count: 10))
-        for segment in timeline.segments {
-            let ticks = segment.start * Double(EventTimeline.timescale)
-            #expect(abs(ticks - ticks.rounded()) < 1e-6)
+    /// Auch ungerade Bildraten (36 Bilder/s) ergeben lückenlose Clips im gemeinsamen Raster.
+    @Test func clipsTouchExactly() {
+        for frames in 1...2200 {
+            let duration = CMTime(value: CMTimeValue(frames), timescale: 36).snappedToTimeline
+            let timeline = EventTimeline(clips: Array(repeating: (Self.start, duration), count: 11))
+            #expect(timeline.segments.last?.end.value == duration.value * 11)
+            #expect(duration.seconds <= Double(frames) / 36)
         }
     }
 

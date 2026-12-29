@@ -105,7 +105,8 @@ final class PlaybackModel {
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.seekTask == nil else { return }
+                // Beim Ziehen entscheidet erst das Loslassen, ob die Wiedergabe endet.
+                guard let self, self.seekTask == nil, !self.isScrubbing else { return }
                 self.pause()
                 self.currentTime = self.duration
             }

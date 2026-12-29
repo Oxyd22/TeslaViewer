@@ -16,7 +16,7 @@ struct EventComposition {
             if Task.isCancelled { throw CancellationError() }
         }
 
-        let durations = sources.map { $0.values.map(\.duration).max() ?? 0 }
+        let durations = sources.map { $0.values.map(\.duration).max() ?? .zero }
         let timeline = EventTimeline(
             clips: zip(event.clips, durations).map { ($0.timestamp, $1) }, trigger: event.triggerTimestamp
         )
@@ -34,10 +34,10 @@ struct EventComposition {
                       let video = try? await source.asset.loadTracks(withMediaType: .video).first
                 else { continue }
                 // insertTimeRange begrenzt nicht auf die Quelle, deshalb deren eigene Dauer nehmen.
-                let range = CMTimeRange(start: .zero, duration: .seconds(source.duration))
-                guard (try? track.insertTimeRange(range, of: video, at: .seconds(segment.start))) != nil
+                let range = CMTimeRange(start: .zero, duration: source.duration)
+                guard (try? track.insertTimeRange(range, of: video, at: segment.start)) != nil
                 else { continue }
-                ends[camera] = segment.start + source.duration
+                ends[camera] = (segment.start + source.duration).seconds
             }
             if ends[camera] != nil { items[camera] = AVPlayerItem(asset: composition) }
         }
@@ -46,7 +46,7 @@ struct EventComposition {
 
     private nonisolated struct Source: Sendable {
         let asset: AVURLAsset
-        let duration: Double
+        let duration: CMTime
     }
 
     /// Lädt die höchstens sechs Dateien eines Clips gleichzeitig, mehr würde ein USB-Laufwerk ausbremsen.
@@ -67,13 +67,7 @@ struct EventComposition {
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let range = try? await track.load(.timeRange)
         else { return nil }
-        let duration = EventTimeline.snapped(range.end.seconds)
-        return duration > 0 ? Source(asset: asset, duration: duration) : nil
-    }
-}
-
-nonisolated extension CMTime {
-    static func seconds(_ seconds: Double) -> CMTime {
-        CMTime(seconds: seconds, preferredTimescale: EventTimeline.timescale)
+        let duration = range.end.snappedToTimeline
+        return duration.isNumeric && duration > .zero ? Source(asset: asset, duration: duration) : nil
     }
 }
