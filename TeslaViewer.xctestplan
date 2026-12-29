@@ -1,0 +1,44 @@
+{
+  "configurations": [
+    {
+      "id": "6B1B0C52-6C0E-4E0B-9B57-0C7D4F0C9A01",
+      "name": "Standard",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": {
+      "targets": [
+        {
+          "containerPath": "container:TeslaViewer.xcodeproj",
+          "identifier": "B7CC6FA72EFAEE4D00076001",
+          "name": "TeslaViewer"
+        }
+      ]
+    },
+    "testTimeoutsEnabled": true,
+    "targetForVariableExpansion": {
+      "containerPath": "container:TeslaViewer.xcodeproj",
+      "identifier": "B7CC6FA72EFAEE4D00076001",
+      "name": "TeslaViewer"
+    }
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:TeslaViewer.xcodeproj",
+        "identifier": "B7CC6FB62EFAEE4E00076001",
+        "name": "TeslaViewerTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:TeslaViewer.xcodeproj",
+        "identifier": "B7CC6FC02EFAEE4E00076001",
+        "name": "TeslaViewerUITests"
+      }
+    }
+  ],
+  "version": 1
+}

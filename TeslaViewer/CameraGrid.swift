@@ -10,6 +10,8 @@ struct CameraGrid: View {
         Group {
             if let camera = playback.zoomedCamera {
                 tile(camera, hint: "Zurück zur Rasteransicht") { playback.zoomedCamera = nil }
+                    // Das Menükürzel allein erhält Esc nicht zuverlässig.
+                    .keyboardShortcut(.cancelAction)
             } else {
                 Grid(horizontalSpacing: 2, verticalSpacing: 2) {
                     ForEach(Camera.grid, id: \.self) { row in

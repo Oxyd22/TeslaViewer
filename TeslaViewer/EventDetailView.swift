@@ -13,7 +13,10 @@ struct EventDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top) { EventHeaderView(event: playback.event) }
             .safeAreaInset(edge: .bottom) {
-                if playback.isReady { PlaybackBar(playback: playback) }
+                if playback.isReady {
+                    // Die Leiste liegt auf Schwarz, im hellen Modus wäre ihre Schrift sonst unlesbar.
+                    PlaybackBar(playback: playback).environment(\.colorScheme, .dark)
+                }
             }
             .background(.black)
             .task { await playback.load() }
