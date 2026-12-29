@@ -49,23 +49,12 @@ xattr -cr /Pfad/zu/TeslaViewer.app
 | Im Finder zeigen | ⌘R |
 | Ordner öffnen | ⌘O |
 
-## Architektur
+## Entwicklung
 
-Der Code ist in fokussierte Dateien unter `TeslaViewer/TeslaViewer/` aufgeteilt:
+Aufbau, Regeln und Dateiformat stehen in [CLAUDE.md](CLAUDE.md). Bauen und testen:
 
-| Datei | Inhalt |
-|---|---|
-| `Models.swift` | `EventReason`, `SentryEvent`, `SentryClip`, `ClipSource` + Preview-Beispieldaten |
-| `EventLoader.swift` | Filesystem-Scanner: parst TeslaCam-Ordnerstrukturen zu `SentryEvent`-Objekten |
-| `EventComposition.swift` | Baut pro Kamera eine durchgehende `AVMutableComposition` über alle Clips eines Ereignisses |
-| `VideoPlayerManager.swift` | `@MainActor @Observable`, verwaltet alle `AVPlayer` und die synchronisierte Wiedergabe |
-| `FolderStore.swift` | Ordnerauswahl und Security-Scoped-Bookmark-Persistenz |
-| `VideoGridView.swift` | Kamera-Grid, Zeitleiste, Steuerleiste |
-| `ContentView.swift` | Haupt-View mit Seitenleiste und Toolbar |
-| `TeslaViewerApp.swift` | App-Entry-Point, Menübefehle |
+```
+scripts/test.sh all
+```
 
-Details zu Konventionen und Datenformaten stehen in `CLAUDE.md`.
-
-## Build & Tests
-
-Öffne `TeslaViewer.xcodeproj` in Xcode und baue/teste über das übliche Xcode-Schema (⌘B / ⌘U). Unit-Tests nutzen Swift Testing (`TeslaViewerTests`), UI-Tests XCUITest (`TeslaViewerUITests`).
+Alternativ `TeslaViewer.xcodeproj` in Xcode öffnen (⌘B / ⌘U).
