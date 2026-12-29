@@ -1,67 +1,50 @@
-//
-//  FolderStore.swift
-//  TeslaViewer
-//
-//  Verwaltet die Ordnerauswahl und merkt sich den zuletzt geöffneten
-//  TeslaCam-Ordner über App-Neustarts hinweg (Security-Scoped Bookmark).
-//
+import Foundation
 
-import SwiftUI
-
-@MainActor
-@Observable
+/// Merkt sich den geöffneten Ordner über Neustarts (Security-Scoped Bookmark) und hält den Sandbox-Zugriff.
+/// Der Zugriff muss bestehen bleiben, solange Videos aus dem Ordner laufen.
 final class FolderStore {
-    private static let bookmarkKey = "TeslaCamFolderBookmark"
-
-    private(set) var currentURL: URL?
-    private var isAccessingSecurityScope = false
-
-    init() {
-        resolveStoredBookmark()
+    enum Restored: Equatable {
+        case none
+        case folder(URL)
+        /// Lesezeichen vorhanden, Ordner aber nicht auffindbar, etwa weil das Laufwerk fehlt.
+        case unavailable
     }
 
-    /// Zeigt den Ordnerauswahl-Dialog und merkt den gewählten Ordner dauerhaft.
-    func chooseFolder() -> URL? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = "Dashcam-Ordner oder SentryClips-Ordner auswählen"
-        panel.prompt = "Öffnen"
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        setCurrent(url, storeBookmark: true)
-        return url
+    static let bookmarkKey = "TeslaCamFolderBookmark"
+
+    private let defaults: UserDefaults
+    private var accessedURL: URL?
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
     }
 
-    private func resolveStoredBookmark() {
-        guard let data = UserDefaults.standard.data(forKey: Self.bookmarkKey) else { return }
+    isolated deinit { accessedURL?.stopAccessingSecurityScopedResource() }
+
+    func restore() -> Restored {
+        guard let data = defaults.data(forKey: Self.bookmarkKey) else { return .none }
         var isStale = false
         guard let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope],
-            relativeTo: nil,
-            bookmarkDataIsStale: &isStale
-        ) else { return }
-
-        setCurrent(url, storeBookmark: isStale)
+            resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale
+        ) else { return .unavailable }
+        access(url)
+        if isStale { remember(url) }
+        return .folder(url)
     }
 
-    private func setCurrent(_ url: URL, storeBookmark: Bool) {
-        stopAccessing()
-        isAccessingSecurityScope = url.startAccessingSecurityScopedResource()
-        currentURL = url
-
-        guard storeBookmark else { return }
-        if let data = try? url.bookmarkData(
-            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
-            includingResourceValuesForKeys: nil, relativeTo: nil
-        ) {
-            UserDefaults.standard.set(data, forKey: Self.bookmarkKey)
-        }
+    func open(_ url: URL) {
+        access(url)
+        remember(url)
     }
 
-    private func stopAccessing() {
-        guard isAccessingSecurityScope else { return }
-        currentURL?.stopAccessingSecurityScopedResource()
-        isAccessingSecurityScope = false
+    private func access(_ url: URL) {
+        accessedURL?.stopAccessingSecurityScopedResource()
+        accessedURL = url.startAccessingSecurityScopedResource() ? url : nil
+    }
+
+    private func remember(_ url: URL) {
+        guard let data = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
+        else { return }
+        defaults.set(data, forKey: Self.bookmarkKey)
     }
 }
